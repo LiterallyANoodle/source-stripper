@@ -7,7 +7,8 @@
         },
         {
             "domains": ["x.com", "twitter.com", "t.co"],
-            "parameters": ["a", "s", "t", "cn", "ref_url", "ref_src", "src", "__twitter_impression", "twclid"]
+            "parameters": ["Ow", "a", "s", "t", "cn", "ref_url", "ref_src", "src", "__twitter_impression", "twclid"],
+            "strip_all_paths": ["^/[^/]+/status/\\d+(/.*)?$"]
         },
         {
             "domains": ["instagram.com"],
