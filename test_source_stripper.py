@@ -33,8 +33,9 @@ def strip(link, matchers):
 YOUTUBE = [{"domains": ["youtube.com", "youtu.be"],
             "parameters": ["si", "feature", "pp", "kw", "gclid"]}]
 X = [{"domains": ["x.com", "twitter.com", "t.co"],
-      "parameters": ["a", "s", "t", "cn", "ref_url", "ref_src", "src",
-                      "__twitter_impression", "twclid"]}]
+      "parameters": ["Ow", "a", "s", "t", "cn", "ref_url", "ref_src", "src",
+                      "__twitter_impression", "twclid"],
+      "strip_all_paths": [r"^/[^/]+/status/\d+(/.*)?$"]}]
 
 
 # --- find_links -----------------------------------------------------------
@@ -101,6 +102,20 @@ def test_reddit_share_id_and_utm():
 def test_strip_x_a_and_s_variable_length():
     out = strip("https://x.com/kuruupdates/status/2115653182814613911?a=uimaJy3bBcbyfnLBrjs&s=20", X)
     assert out == ["https://x.com/kuruupdates/status/2115653182814613911"]
+
+
+def test_strip_x_rotating_status_params():
+    # X rotates arbitrary share-tracking parameter names on /status/<id> URLs
+    # (e.g. ?Ow=..., ?a=..., or any future param). strip_all_paths drops them all.
+    out = strip("https://x.com/malltoilet/status/2136614060540195038?Ow=uFyrgiQhT8bmWXLcJEs", X)
+    assert out == ["https://x.com/malltoilet/status/2136614060540195038"]
+    out2 = strip("https://x.com/someone/status/123456789/photo/1?Xy=futureToken123&z=9", X)
+    assert out2 == ["https://x.com/someone/status/123456789/photo/1"]
+    # Non-status X URLs still preserve functional query params like ?q=
+    out3 = strip("https://x.com/search?q=cats&src=typed_query", X)
+    assert out3 == ["https://x.com/search?q=cats"]
+    # Status URL with no query is not echoed
+    assert strip("https://x.com/malltoilet/status/2136614060540195038", X) == []
 
 
 def test_strip_twitter_s_and_t():

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -170,16 +171,21 @@ class Stripper(discord.Client):
         if not matchers:
             return []
 
-        # Normalize matchers into (domains, param_names) pairs. Hostnames are
-        # stored lowercase for case-insensitive matching.
-        rules: list[tuple[list[str], set[str]]] = []
+        # Normalize matchers into (domains, param_names, strip_all_path_res)
+        # tuples. Hostnames are stored lowercase for case-insensitive matching.
+        rules: list[tuple[list[str], set[str], list[re.Pattern]]] = []
         for dm in matchers:
             domains = dm.get("domains", [])
             params = dm.get("parameters", [])
-            if not domains or not params:
+            strip_all_paths = dm.get("strip_all_paths", [])
+            if not domains or (not params and not strip_all_paths):
                 continue
             param_names = {str(p) for p in params if p}
-            if not param_names:
+            path_res: list[re.Pattern] = []
+            for pat in strip_all_paths:
+                if pat:
+                    path_res.append(re.compile(str(pat)))
+            if not param_names and not path_res:
                 continue
             hosts = []
             for domain in domains:
@@ -187,7 +193,7 @@ class Stripper(discord.Client):
                 if host and "*" not in host:
                     hosts.append(host)
             if hosts:
-                rules.append((hosts, param_names))
+                rules.append((hosts, param_names, path_res))
 
         if not rules:
             return []
@@ -231,15 +237,25 @@ class Stripper(discord.Client):
             return None
 
         param_names = None
-        for domains, names in rules:
+        path_res: list[re.Pattern] = []
+        for domains, names, res_list in rules:
             if Stripper._host_matches(host, domains):
                 param_names = names
+                path_res = res_list
                 break
         if param_names is None:
             return None
 
         if not parts.query:
             return None
+
+        # If the path matches any strip_all_paths regex (e.g. X/Twitter status
+        # URLs where X rotates arbitrary share-tracking parameter names like
+        # ?a=..., ?Ow=...), drop the entire query string.
+        if any(rx.search(parts.path or "") for rx in path_res):
+            return urlunsplit(
+                (parts.scheme, parts.netloc, parts.path, "", parts.fragment)
+            )
 
         # Preserve parameter order and duplicates; only drop exact name matches.
         pairs = parse_qsl(parts.query, keep_blank_values=True)
